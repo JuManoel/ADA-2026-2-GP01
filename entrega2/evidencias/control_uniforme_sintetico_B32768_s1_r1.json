@@ -1,0 +1,51 @@
+{
+ "resumen": {
+  "algoritmo": "uniforme",
+  "oraculo": "sintetico",
+  "K": 32768,
+  "B": 32768,
+  "m": 1.0,
+  "semilla_inicial": 1,
+  "repeticiones": 1,
+  "mejor_real": {
+   "brazo": 27396,
+   "config": {
+    "rol": 6,
+    "estrategia": 5,
+    "formato": 4,
+    "estilo": 0,
+    "cierre": 4,
+    "temperatura": 0.0
+   },
+   "precision": 0.4
+  },
+  "precision_media": 0.02,
+  "precision_desviacion": 0.0,
+  "tasa_acierto": 0.0,
+  "consultas_max": 32768,
+  "segundos_total": 0.105
+ },
+ "repeticiones": [
+  {
+   "repeticion": 0,
+   "semilla": 1,
+   "brazo": 90,
+   "config": {
+    "rol": 0,
+    "estrategia": 0,
+    "formato": 1,
+    "estilo": 3,
+    "cierre": 2,
+    "temperatura": 0.0
+   },
+   "precision_busqueda": 0.02,
+   "media_empirica": 1.0,
+   "tiradas_elegido": 1,
+   "acierta_mejor": false,
+   "arrepentimiento": 0.38,
+   "consultas": 32768,
+   "brazos_tirados": 32768,
+   "segundos": 0.0255
+  }
+ ]
+}
