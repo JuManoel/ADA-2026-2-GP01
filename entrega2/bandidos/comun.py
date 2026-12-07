@@ -39,3 +39,4 @@ class Cronometro:
 
     def __exit__(self, *a):
         self.segundos = time.perf_counter() - self.t0
+

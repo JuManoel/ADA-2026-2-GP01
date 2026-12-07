@@ -2,9 +2,12 @@
 
 Ejemplos, desde la raíz del repositorio:
 
-    python entrega2/control.py --algoritmo uniforme --B 32768 --semilla 1 --oraculo sintetico
-    python entrega2/control.py --algoritmo ucb1 --B 1500 --semilla 1 --oraculo cache
-    python entrega2/control.py --algoritmo ucb1 --B 65536 --semilla 0 --repeticiones 100 --sin-traza
+    python entrega2/control.py --algoritmo uniforme --B 1500 --semilla 1
+    python entrega2/control.py --algoritmo ucb1 --B 1500 --semilla 1
+    python entrega2/control.py --algoritmo ucb1 --B 1500 --semilla 0 --repeticiones 100 --sin-traza
+
+Usa el oráculo de caché real: respuestas de Qwen3-1.7B ya generadas, con las
+instancias de búsqueda del curso (o las propias con --datos propios).
 
 Imprime y guarda en entrega2/evidencias/:
   - control_<algoritmo>_<oraculo>_B<B>_s<semilla>_r<repeticiones>.json: resultado
@@ -54,19 +57,23 @@ def main(argv=None):
     ap.add_argument("--algoritmo", choices=ALGORITMOS, required=True)
     ap.add_argument("--B", type=int, required=True, help="presupuesto de consultas (configuración, instancia)")
     ap.add_argument("--semilla", type=int, default=1)
-    ap.add_argument("--oraculo", choices=["sintetico", "cache"], default="sintetico")
+    ap.add_argument("--datos", choices=["curso", "propios"], default="curso",
+                    help="instancias de búsqueda del oráculo de caché")
     ap.add_argument("--repeticiones", type=int, default=1)
     ap.add_argument("--sin-traza", action="store_true", help="no guardar la traza paso a paso")
     a = ap.parse_args(argv)
     if a.B < 1:
         ap.error("B debe ser al menos 1")
 
-    oraculo = crear(a.oraculo)
+    oraculo = crear(a.datos)
+    carpeta, etiqueta = EVIDENCIAS, f"cache_{a.datos}"
     prec = oraculo.precisiones()
     mejor = oraculo.mejor()
     algoritmo = ALGORITMOS[a.algoritmo]
-    EVIDENCIAS.mkdir(exist_ok=True)
-    print(f"{a.algoritmo} · oráculo {a.oraculo} · K = {oraculo.K} brazos · B = {a.B} "
+    carpeta.mkdir(parents=True, exist_ok=True)
+    print(f"oráculo de caché real: {', '.join(oraculo.rutas_cache)} · "
+          f"{oraculo.n_instancias} instancias de búsqueda ({a.datos})")
+    print(f"{a.algoritmo} · oráculo {etiqueta} · K = {oraculo.K} brazos · B = {a.B} "
           f"(m = {a.B / oraculo.K:.3g} por brazo) · semilla {a.semilla} · {a.repeticiones} repetición(es)")
     print(f"mejor configuración real: {tupla_texto(oraculo.config(mejor))} con {prec[mejor]:.0%}")
 
@@ -93,13 +100,14 @@ def main(argv=None):
             print(f"  consultas consumidas    {res.consultas} de B = {a.B}")
             print(f"  tiempo                  {res.segundos:.3f} s")
             if res.traza is not None:
-                ruta = EVIDENCIAS / f"traza_{a.algoritmo}_{a.oraculo}_B{a.B}_s{semilla}.csv"
+                ruta = carpeta / f"traza_{a.algoritmo}_{etiqueta}_B{a.B}_s{semilla}.csv"
                 guardar_traza(ruta, res, oraculo)
                 print(f"  traza                   {ruta.relative_to(AQUI.parent)} ({len(res.traza)} filas)")
 
     precs = [f["precision_busqueda"] for f in filas]
     resumen = {
-        "algoritmo": a.algoritmo, "oraculo": a.oraculo, "K": oraculo.K, "B": a.B,
+        "algoritmo": a.algoritmo, "oraculo": etiqueta,
+        "fuente": oraculo.rutas_cache, "K": oraculo.K, "B": a.B,
         "m": a.B / oraculo.K, "semilla_inicial": a.semilla, "repeticiones": a.repeticiones,
         "mejor_real": {"brazo": mejor, "config": oraculo.config(mejor), "precision": prec[mejor]},
         "precision_media": statistics.mean(precs),
@@ -108,7 +116,7 @@ def main(argv=None):
         "consultas_max": max(f["consultas"] for f in filas),
         "segundos_total": round(time.perf_counter() - t0, 3),
     }
-    ruta = EVIDENCIAS / f"control_{a.algoritmo}_{a.oraculo}_B{a.B}_s{a.semilla}_r{a.repeticiones}.json"
+    ruta = carpeta / f"control_{a.algoritmo}_{etiqueta}_B{a.B}_s{a.semilla}_r{a.repeticiones}.json"
     json.dump({"resumen": resumen, "repeticiones": filas}, open(ruta, "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     if a.repeticiones > 1:

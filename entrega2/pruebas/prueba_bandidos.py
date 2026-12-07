@@ -1,5 +1,9 @@
 """Pruebas del reparto uniforme y de UCB1, sin GPU.
 
+Solo usan datos reales (la caché de respuestas de Qwen3-1.7B de la primera
+entrega, completa o recortada) y casos de 3 brazos hechos a mano con valores
+explícitos.
+
 Uso, desde la raíz del repositorio:
 
     python entrega2/pruebas/prueba_bandidos.py
@@ -19,7 +23,7 @@ sys.path.insert(0, str(AQUI.parent))
 from bandidos.comun import orden_sorteado  # noqa: E402
 from bandidos.contador import Contador  # noqa: E402
 from bandidos.espacio import RANURAS, indice_de_tupla, tupla_de_indice  # noqa: E402
-from bandidos.oraculos import OraculoCache, OraculoSintetico  # noqa: E402
+from bandidos.oraculos import OraculoCache  # noqa: E402
 from bandidos.reparto_uniforme import reparto_uniforme  # noqa: E402
 from bandidos.ucb1 import ucb1  # noqa: E402
 
@@ -70,46 +74,49 @@ def tiradas_por_brazo(res):
 
 
 def main():
-    sint = OraculoSintetico()
-    chico = OraculoSintetico(opciones=2)      # 32 brazos
+    cache = OraculoCache()                    # 150 configuraciones reales
+    chico = OraculoCache(max_brazos=32)       # recorte real: las 32 primeras por índice
     mano = OraculoAMano([[0] * 10, [1, 0] * 5, [1] * 10])
     empate = OraculoAMano([[1] * 10, [1] * 10, [1] * 10])
 
-    r1 = reparto_uniforme(sint, 50_000, 7, guardar_traza=True)
+    B_RESTO = 1_000                           # 1000 = 6·150 + 100: no es múltiplo de K
+    r1 = reparto_uniforme(cache, B_RESTO, 7, guardar_traza=True)
     cuenta = tiradas_por_brazo(r1)
-    base, resto = divmod(50_000, sint.K)
+    base, resto = divmod(B_RESTO, cache.K)
 
     r_mano_u = reparto_uniforme(mano, 30, 1, guardar_traza=True)
     r_mano_c = ucb1(mano, 30, 1)
 
-    cache = OraculoCache()
     eval_e1 = list(csv.DictReader(open(RAIZ / "resultados" / "evaluaciones.csv", encoding="utf-8")))
     prec_cache = {tuple(cache.config(i)[r] for r in RANURAS): cache.precision(i) for i in range(cache.K)}
     coinciden = all(abs(prec_cache[tuple(int(f[r]) for r in RANURAS)] - float(f["precision"])) < 1e-9
                     for f in eval_e1)
+    indices = cache.indice_espacio
 
     comprobaciones = [
         ("el índice de brazo sigue el orden de oraculo.espacio()",
-         [tupla_de_indice(i) for i in range(sint.K)] == list(itertools.product(range(8), repeat=5))
-         and all(indice_de_tupla(tupla_de_indice(i)) == i for i in range(sint.K))),
-        ("la mejor del oráculo sintético es la de mayor precisión real",
-         sint.precision(sint.mejor()) == max(sint.precisiones())),
+         [tupla_de_indice(i) for i in range(8 ** 5)] == list(itertools.product(range(8), repeat=5))
+         and all(indice_de_tupla(tupla_de_indice(i)) == i for i in range(8 ** 5))),
+        ("los brazos de la caché están en orden creciente de índice", indices == sorted(indices)),
         ("uniforme y UCB1 consumen exactamente B consultas (B < K, B = K, B no múltiplo de K)",
-         all(f(sint, B, 3).consultas == B for B in (1, 3276, 32768, 50_000) for f in (reparto_uniforme, ucb1))),
+         all(f(cache, B, 3).consultas == B for B in (1, 15, 150, B_RESTO, 1500)
+             for f in (reparto_uniforme, ucb1))),
         ("uniforme: cada brazo recibe B // K o B // K + 1 tiradas, y B mod K reciben una más",
-         all(cuenta[i] in (base, base + 1) for i in range(sint.K))
-         and sum(1 for i in range(sint.K) if cuenta[i] == base + 1) == resto),
+         all(cuenta[i] in (base, base + 1) for i in range(cache.K))
+         and sum(1 for i in range(cache.K) if cuenta[i] == base + 1) == resto),
         ("caso a mano (3 brazos, B = 30): uniforme da 10 tiradas a cada uno y elige el brazo 2",
          tiradas_por_brazo(r_mano_u) == {0: 10, 1: 10, 2: 10} and r_mano_u.elegido == 2),
         ("caso a mano (3 brazos, B = 30): UCB1 elige el brazo 2", r_mano_c.elegido == 2),
         ("empate exacto: gana el menor índice en los dos algoritmos",
          reparto_uniforme(empate, 30, 1).elegido == 0 and ucb1(empate, 30, 1).elegido == 0),
         ("la misma semilla da el mismo resultado",
-         reparto_uniforme(sint, 40_000, 11).elegido == reparto_uniforme(sint, 40_000, 11).elegido
-         and ucb1(sint, 40_000, 11).elegido == ucb1(sint, 40_000, 11).elegido),
+         [f[1:4] for f in reparto_uniforme(cache, 1500, 11, guardar_traza=True).traza]
+         == [f[1:4] for f in reparto_uniforme(cache, 1500, 11, guardar_traza=True).traza]
+         and [f[1:4] for f in ucb1(cache, 1500, 11, guardar_traza=True).traza]
+         == [f[1:4] for f in ucb1(cache, 1500, 11, guardar_traza=True).traza]),
         ("con B < K, UCB1 y el reparto uniforme dan el mismo resultado",
-         all(reparto_uniforme(sint, 3276, s).elegido == ucb1(sint, 3276, s).elegido for s in range(10))),
-        ("UCB1 por grupos tira los mismos brazos que UCB1 ingenuo O(K) por paso",
+         all(reparto_uniforme(cache, 100, s).elegido == ucb1(cache, 100, s).elegido for s in range(10))),
+        ("UCB1 por grupos tira los mismos brazos que UCB1 ingenuo O(K) por paso (32 brazos reales)",
          all([f[1] for f in ucb1(chico, B, s, guardar_traza=True).traza] == ucb1_ingenuo(chico, B, s)
              for B in (20, 32, 200, 1000) for s in range(5))),
         ("oráculo de caché: 150 configuraciones con las 100 instancias de búsqueda", cache.K == 150

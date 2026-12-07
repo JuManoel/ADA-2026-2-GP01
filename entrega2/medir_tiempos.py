@@ -1,12 +1,17 @@
-"""Tiempo real contra el tamaño de la entrada, con el oráculo sintético.
+"""Tiempo del algoritmo contra el tamaño de la entrada.
+
+Se mide el costo de los algoritmos: el oráculo de caché solo lee un bit por
+consulta, así que el tiempo medido es el del algoritmo y no el de generar.
 
 Uso, desde la raíz del repositorio:
 
     python entrega2/medir_tiempos.py
 
-Dos series, cada una con 6 tamaños y los dos algoritmos:
-  1. |C| = 32 768 fijo y m = 1, 2, 4, 8, 16, 32  (B = |C|·m de 32 768 a 1 048 576);
-  2. m = 8 fijo y |C| = 3^5, 4^5, ..., 8^5      (243 a 32 768 configuraciones).
+Dos series sobre la caché real, cada una con 6 tamaños y los dos algoritmos. El
+máximo real disponible es |C| = 150 configuraciones completas (crece si se
+amplía la caché con colab_ampliar_cache.ipynb):
+  1. |C| = 150 fijo y m = 10, 20, 40, 80, 160, 320  (B de 1 500 a 48 000);
+  2. m = 40 fijo y |C| = 25, 50, 75, 100, 125, 150 (los primeros brazos por índice).
 
 Cada punto es la mediana de al menos 3 ejecuciones (semillas 0, 1, 2, ...); en
 los tamaños pequeños se repite hasta acumular 0.5 s para que la resolución del
@@ -18,9 +23,10 @@ los modelos de costo, con coeficientes ajustados por mínimos cuadrados:
     medido en la misma corrida. UCB1 de libro, que recorre los |C| brazos en
     cada paso, costaría O(B·|C|).
 
-Guarda entrega2/evidencias/tiempos.csv y entrega2/evidencias/tiempos.png.
+Guarda entrega2/evidencias/tiempos_cache_curso.csv y tiempos_cache_curso.png.
 """
 
+import argparse
 import csv
 import statistics
 import sys
@@ -29,7 +35,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
-from bandidos.oraculos import OraculoSintetico  # noqa: E402
+from bandidos.oraculos import OraculoCache  # noqa: E402
 from bandidos.reparto_uniforme import reparto_uniforme  # noqa: E402
 from bandidos.ucb1 import ucb1  # noqa: E402
 
@@ -75,14 +81,19 @@ def minimos_cuadrados(X, y):
     return [A[i][k] / A[i][i] for i in range(k)]
 
 
+def series():
+    grande = OraculoCache()
+    filas = [("serie_B", grande, m) for m in (10, 20, 40, 80, 160, 320)]
+    for k in (25, 50, 75, 100, 125):
+        filas.append(("serie_C", OraculoCache(max_brazos=k), 40))
+    filas.append(("serie_C", grande, 40))
+    return grande, filas
+
+
 def main():
-    EVIDENCIAS.mkdir(exist_ok=True)
-    filas = []
-    grande = OraculoSintetico()
-    for m in (1, 2, 4, 8, 16, 32):
-        filas.append(("serie_B", grande, m))
-    for opciones in (3, 4, 5, 6, 7, 8):
-        filas.append(("serie_C", OraculoSintetico(opciones=opciones) if opciones < 8 else grande, 8))
+    grande, filas = series()
+    carpeta, etiqueta = EVIDENCIAS, "cache_curso"
+    carpeta.mkdir(parents=True, exist_ok=True)
 
     datos = []
     for serie, o, m in filas:
@@ -106,17 +117,17 @@ def main():
     for x in datos:
         del x["_x"]
 
-    ruta = EVIDENCIAS / "tiempos.csv"
+    ruta = carpeta / f"tiempos_{etiqueta}.csv"
     with open(ruta, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(datos[0]))
         w.writeheader()
         for d in datos:
             w.writerow({k: (f"{v:.6g}" if isinstance(v, float) else v) for k, v in d.items()})
     print(f"tabla guardada en {ruta.relative_to(AQUI.parent)}")
-    graficar(datos)
+    graficar(datos, grande, carpeta / f"tiempos_{etiqueta}.png")
 
 
-def graficar(datos):
+def graficar(datos, grande, ruta):
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -127,8 +138,9 @@ def graficar(datos):
     fig, ejes = plt.subplots(1, 2, figsize=(10, 4.2), dpi=150)
     colores = {"uniforme": "#1f6fb4", "ucb1": "#d1495b"}
     nombres = {"uniforme": "Reparto uniforme", "ucb1": "UCB1"}
-    paneles = (("serie_B", "B = |C|·m  (|C| = 32 768, m = 1 a 32)", "B"),
-               ("serie_C", "|C|  (m = 8, |C| = 3^5 a 8^5)", "C"))
+    paneles = (("serie_B", f"B = |C|·m  (|C| = {grande.K}, m = 10 a 320)", "B"),
+               ("serie_C", "|C|  (m = 40, |C| = 25 a 150)", "C"))
+    fuente = "caché real de Qwen3-1.7B, 100 instancias del curso"
     for ax, (serie, xlabel, eje) in zip(ejes, paneles):
         for alg in ("uniforme", "ucb1"):
             sub = [x for x in datos if x["serie"] == serie and x["algoritmo"] == alg]
@@ -143,9 +155,9 @@ def graficar(datos):
         ax.set_ylabel("Tiempo (s, escala log)")
         ax.grid(alpha=0.3, which="both")
         ax.legend(fontsize=7)
-    fig.suptitle("Tiempo medido contra la cota teórica · oráculo sintético · mediana de al menos 3 corridas", fontsize=10)
+    fig.suptitle(f"Tiempo del algoritmo contra la cota teórica · {fuente} · mediana de al menos 3 corridas",
+                 fontsize=9)
     fig.tight_layout()
-    ruta = EVIDENCIAS / "tiempos.png"
     fig.savefig(ruta)
     print(f"gráfica guardada en {ruta.relative_to(AQUI.parent)}")
 

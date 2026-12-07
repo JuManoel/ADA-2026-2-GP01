@@ -2,13 +2,13 @@
 
 Uso, desde la raíz del repositorio:
 
-    python entrega2/experimento_comparacion.py --oraculo sintetico
-    python entrega2/experimento_comparacion.py --oraculo cache
+    python entrega2/experimento_comparacion.py                    # datos del curso
+    python entrega2/experimento_comparacion.py --datos propios    # cuando exista su caché
 
 La rejilla de presupuestos es B = floor(m·K) con m en {0.1, 0.5, 1, 2, 5, 10}. Con
-el oráculo sintético (K = 32 768) da B = 3 276, 16 384, 32 768, 65 536, 163 840 y
-327 680. La repetición r usa la semilla r (0 a 99) en los dos algoritmos, así que
-los dos sortean el mismo orden de brazos.
+la caché real (K = 150) da B = 15, 75, 150, 300, 750 y 1 500. La repetición r usa
+la semilla r (0 a 99) en los dos algoritmos, así que los dos sortean el mismo
+orden de brazos.
 
 Guarda en entrega2/evidencias/:
   comparacion_<oraculo>_repeticiones.csv   una fila por (algoritmo, B, repetición)
@@ -32,7 +32,6 @@ from bandidos.ucb1 import ucb1  # noqa: E402
 
 EVIDENCIAS = AQUI / "evidencias"
 M_REJILLA = [0.1, 0.5, 1, 2, 5, 10]
-NOMBRES = {"sintetico": "sintético", "cache": "de caché"}
 ALGORITMOS = [("uniforme", reparto_uniforme), ("ucb1", ucb1)]
 
 
@@ -59,7 +58,7 @@ def graficar(resumen, oraculo, mejor, ruta):
     ax.set_xscale("log")
     ax.set_xlabel("Presupuesto B (consultas configuración-instancia, escala log)")
     ax.set_ylabel("Precisión en búsqueda del ganador (%)")
-    ax.set_title(f"Reparto uniforme contra UCB1 · oráculo {NOMBRES[oraculo.nombre]}, K = {oraculo.K}\n"
+    ax.set_title(f"Reparto uniforme contra UCB1 · caché real de Qwen3-1.7B ({oraculo.datos}), K = {oraculo.K}\n"
                  f"media ± desviación estándar sobre {resumen[0]['repeticiones']} repeticiones", fontsize=10)
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8)
@@ -70,18 +69,20 @@ def graficar(resumen, oraculo, mejor, ruta):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--oraculo", choices=["sintetico", "cache"], default="sintetico")
+    ap.add_argument("--datos", choices=["curso", "propios"], default="curso",
+                    help="instancias de búsqueda del oráculo de caché")
     ap.add_argument("--repeticiones", type=int, default=100)
     ap.add_argument("--m", type=float, nargs="+", default=M_REJILLA,
                     help="consultas promedio por brazo; B = floor(m·K)")
     a = ap.parse_args(argv)
 
-    oraculo = crear(a.oraculo)
+    oraculo = crear(a.datos)
     prec = oraculo.precisiones()
     mejor = oraculo.mejor()
-    EVIDENCIAS.mkdir(exist_ok=True)
+    carpeta, etiqueta = EVIDENCIAS, f"cache_{a.datos}"
+    carpeta.mkdir(parents=True, exist_ok=True)
     presupuestos = [int(m * oraculo.K) for m in a.m]
-    print(f"oráculo {a.oraculo}, K = {oraculo.K}, B = {presupuestos}, {a.repeticiones} repeticiones")
+    print(f"caché real de Qwen3-1.7B ({', '.join(oraculo.rutas_cache)}), K = {oraculo.K}, B = {presupuestos}, {a.repeticiones} repeticiones")
 
     filas, resumen = [], []
     for B in presupuestos:
@@ -113,7 +114,7 @@ def main(argv=None):
                   f" · aciertan la mejor {s['tasa_acierto']:4.0%} · media empírica del ganador "
                   f"{s['media_empirica_ganador']:.2f} · {time.perf_counter() - t0:5.1f} s")
 
-    base = EVIDENCIAS / f"comparacion_{a.oraculo}"
+    base = carpeta / f"comparacion_{etiqueta}"
     for sufijo, datos in (("_repeticiones.csv", filas), ("_resumen.csv", resumen)):
         with open(str(base) + sufijo, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=list(datos[0]))
