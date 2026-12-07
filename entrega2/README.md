@@ -1,8 +1,8 @@
-# Entrega 2 · Reparto uniforme y UCB1 (G01)
+# Entrega 2 · Reparto uniforme, UCB1 y recocido simulado (G01)
 
 Análisis y Diseño de Algoritmos · 2026-B · Universidad de Caldas · Proyecto Oráculo, ADAG1
 
-Esta carpeta contiene la pieza de bandidos de la segunda entrega. El **reparto uniforme** del presupuesto es la línea base y **UCB1** es la variante. Los dos se comparan con los mismos presupuestos B y 100 repeticiones, sobre las **respuestas reales del modelo** `Qwen/Qwen3-1.7B` guardadas en la caché. El código de la primera entrega no se modifica.
+Esta carpeta contiene dos piezas de la segunda entrega: los bandidos y la metaheurística. El **reparto uniforme** del presupuesto es la línea base y **UCB1** es la variante. Los dos se comparan con los mismos presupuestos B y 100 repeticiones, sobre las **respuestas reales del modelo** `Qwen/Qwen3-1.7B` guardadas en la caché. La metaheurística es un recocido simulado sobre la búsqueda local de la primera entrega. El código de la primera entrega no se modifica.
 
 Para ejecutar los scripts no hace falta GPU: basta Python 3.10 o superior, con solo la biblioteca estándar. Las gráficas necesitan `matplotlib` (`pip install matplotlib`); sin él, los scripts guardan las tablas y omiten la gráfica. Para ampliar la caché con más configuraciones sí hace falta GPU: ver `colab_ampliar_cache.ipynb`.
 
@@ -92,6 +92,45 @@ Se hicieron 100 repeticiones por B, con semillas 0 a 99. La tabla da la precisi�
 
 El análisis completo, con la deducción de T(n) y la explicación de la varianza, está en [`RESUMEN_TECNICO.md`](RESUMEN_TECNICO.md).
 
+## Metaheurística: recocido simulado sobre la búsqueda local
+
+`metaheuristica/` contiene un recocido simulado que se compara con la búsqueda local por coordenadas de la E1. La búsqueda local de la E1 no se copia ni se modifica: `metaheuristica/cargar_e1.py` ejecuta sus celdas de `notebooks/01_busqueda.ipynb` con `exec` y le pasa un oráculo que lee las respuestas reales de la caché. Re-ejecutada así, la E1 reproduce exactamente su resultado: 140 configuraciones, 20 podas y (1, 2, 3, 5, 1) con 18 %.
+
+**Espacio y vecinos.** Un vecino cambia una sola ranura a otra opción. Solo se usan vecinos que tienen respuestas reales en la caché; los que no las tienen no se evalúan ni se les inventa un valor. Si se pide uno así, el oráculo lanza `SinRespuestaReal`. Las 150 configuraciones forman dos grupos conectados por vecinos: uno de 99, que contiene la mejor (18 %), y otro de 51, cuya mejor configuración acierta 12 %.
+
+**Recocido.** En cada paso se elige al azar un vecino real. Si es mejor o igual, se acepta; si es peor, se acepta con probabilidad e^(Δ/T). La temperatura se enfría de forma geométrica, T_k = 0.02 · 0.95^k, durante 200 pasos. Una evaluación es la precisión sobre las 100 instancias de búsqueda, es decir, 100 consultas. Cada configuración se cuenta una sola vez.
+
+**Contraejemplo (A1, B1).** Se toma A = formato y B = estilo, con las demás ranuras fijas en rol 1, estrategia 2 y cierre 1. Las cuatro configuraciones son reales:
+
+| | estilo 3 (B1) | estilo 5 (B2) |
+|---|---:|---:|
+| **formato 0 (A1)** | 15 % | 11 % |
+| **formato 3 (A2)** | 15 % | **18 %** |
+
+La búsqueda local de la E1, sin modificar, parte de (A1, B1) con 15 %. Cambiar solo el formato empata (15 %), y la E1 conserva la opción vigente; cambiar solo el estilo empeora (11 %). Por eso se queda en (A1, B1) con 15 %. El recocido, desde el mismo punto y con la semilla 1, acepta el empate y en el paso 2 llega a (A2, B2) con 18 %.
+
+Hay un segundo caso, con la vecindad completa. (1, 4, 0, 5, 0), donde termina el reinicio 1 de la E1 con 16 %, tiene respuesta real para sus 35 vecinos y ninguno es mejor (el mejor vecino acierta 14 %). El recocido sale de ahí y llega al 18 % en 4 de 100 semillas (44, 52, 90 y 98).
+
+**Comparación** desde las 150 configuraciones reales: una búsqueda local por inicio y 10 recocidos por inicio (semillas 0 a 9).
+
+| Método | Precisión final | Llega al 18 % | Configuraciones evaluadas (consultas) |
+|---|---:|---:|---:|
+| Búsqueda local | 14.7 % ± 2.8 % | 23 % | 30.8 (3 084) |
+| Recocido simulado | 15.2 % ± 2.4 % | 29 % | 32.2 (3 221) |
+
+Frente a la búsqueda local desde el mismo inicio, el recocido queda mejor en 185 corridas, igual en 1 291 y peor en 24, de 1 500.
+
+![Recocido contra búsqueda local](evidencias/metaheuristica/experimento_recocido.png)
+
+```bash
+python entrega2/pruebas/prueba_metaheuristica.py                                   # 11 comprobaciones
+python entrega2/metaheuristica/contraejemplo.py                                    # contraejemplo (A1, B1) y (1, 4, 0, 5, 0)
+python entrega2/metaheuristica/control_recocido.py --inicial 1,4,0,5,0 --semilla 44 # una corrida con traza
+python entrega2/metaheuristica/experimento_recocido.py                             # comparación completa (unos 5 s)
+```
+
+Las trazas y resultados quedan en `evidencias/metaheuristica/`. En las del recocido hay una fila por paso, con la temperatura, el vecino, Δ, la probabilidad de aceptar y la decisión.
+
 ## Ampliar la caché con el modelo real
 
 `colab_ampliar_cache.ipynb` genera en Colab, con GPU T4, las respuestas reales de más configuraciones. Cada par (configuración, instancia) se genera una sola vez, y el avance se guarda en Drive para poder reanudar. Sus parámetros son `DATOS` (`"curso"` o `"propios"`) y `K_FINAL` (número total de configuraciones). Los dos archivos que descarga se ponen en `entrega2/cache/`, y desde ese momento los scripts los usan solos. Para los datos propios se agrega `--datos propios`.
@@ -119,6 +158,9 @@ Los datos propios tienen 40 instancias de búsqueda y 25 de validación, no 100 
 | `experimento_comparacion.py` | Uniforme contra UCB1, 100 repeticiones por B. |
 | `medir_tiempos.py` | Tiempo del algoritmo contra el modelo de costo, 6 tamaños por serie. |
 | `colab_ampliar_cache.ipynb` | Cuaderno de Colab (GPU T4) para generar más configuraciones reales. |
-| `pruebas/prueba_bandidos.py` | Pruebas de corrección. |
-| `evidencias/` | Control, trazas, comparación y tiempos. |
+| `pruebas/prueba_bandidos.py` | Pruebas de corrección de los bandidos. |
+| `metaheuristica/` | Recocido simulado, búsqueda local restringida, carga de la búsqueda de la E1 y contraejemplo. |
+| `pruebas/prueba_metaheuristica.py` | Pruebas del recocido y del contraejemplo. |
+| `evidencias/` | Control, trazas, comparación y tiempos de los bandidos. |
+| `evidencias/metaheuristica/` | Contraejemplo, trazas, comparación y reproducción de la E1. |
 | `RESUMEN_TECNICO.md` | Resumen técnico para anexar al informe. |

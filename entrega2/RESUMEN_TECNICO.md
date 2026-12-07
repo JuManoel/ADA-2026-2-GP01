@@ -1,4 +1,4 @@
-# Resumen técnico · Reparto uniforme y UCB1
+# Resumen técnico · Reparto uniforme, UCB1 y recocido simulado
 
 Grupo G01 · ADAG1 · Segunda entrega
 
@@ -111,7 +111,28 @@ Se usaron las 150 configuraciones reales, con 100 repeticiones por B y semillas 
 - La media empírica del ganador de UCB1 está más cerca de su precisión real que la del reparto uniforme, porque se apoya en más consultas.
 - Ninguno de los dos se acerca al 18 % de la mejor configuración con estos presupuestos. Con 150 brazos y diferencias de 2 puntos entre las mejores, hace falta un presupuesto mucho mayor, o descartar antes los brazos malos, como hace la eliminación sucesiva.
 
-## 6. Reproducción
+## 6. Recocido simulado sobre la búsqueda local
+
+**Entrada.** El espacio son las 150 configuraciones con respuestas reales. Un vecino cambia una ranura a otra opción y solo cuenta si tiene respuestas reales. Una evaluación es la precisión sobre las 100 instancias de búsqueda (100 consultas), y cada configuración se cuenta una sola vez.
+
+**Algoritmo.** En cada paso se sortea un vecino real. Se acepta si Δ = p(vecino) − p(actual) ≥ 0, o con probabilidad e^(Δ/T) si es peor. La temperatura sigue T_k = T0·α^k, con T0 = 0.02 y α = 0.95, durante 200 pasos. Con T0 = 0.02, una pérdida de 2 puntos de precisión se acepta al inicio con probabilidad e⁻¹ ≈ 0.37.
+
+**Costo.** Cada paso lista los vecinos reales (O(m·K) = 35 comprobaciones) y evalúa como mucho una configuración nueva. Para P pasos, T = O(P·m·K) de operaciones más O(E·n) de consultas, donde E ≤ P + 1 es el número de configuraciones distintas evaluadas y n = 100. En la comparación, E fue en promedio 32.2: 3 221 consultas por corrida.
+
+**Contraejemplo (A1, B1).** Se toma A = formato y B = estilo, con rol 1, estrategia 2 y cierre 1 fijos. Las precisiones reales son (A1, B1) = (0, 3) con 15 %, (A2, B1) = (3, 3) con 15 %, (A1, B2) = (0, 5) con 11 % y (A2, B2) = (3, 5) con 18 %. La búsqueda local de la E1, ejecutada sin modificar, parte de (A1, B1). Cambiar solo una ranura empata o empeora, y como en un empate se conserva la opción vigente, se queda en (A1, B1) con 15 %. El recocido acepta el empate (Δ = 0) y luego la mejora: llega a 18 % en el paso 2.
+
+En esa configuración solo 4 de los 35 vecinos tienen respuesta real. El caso (1, 4, 0, 5, 0), en cambio, tiene los 35 vecinos reales y ninguno es mejor: es un óptimo local verificado con la vecindad completa, con 16 % frente a 18 %. El recocido sale de él en 4 de 100 semillas.
+
+**Comparación** (150 inicios; búsqueda local una vez por inicio, recocido con semillas 0 a 9):
+
+| Método | Precisión final | Llega al 18 % | Configuraciones evaluadas |
+|---|---:|---:|---:|
+| Búsqueda local | 14.7 % ± 2.8 % | 23 % | 30.8 |
+| Recocido simulado | 15.2 % ± 2.4 % | 29 % | 32.2 |
+
+Desde el mismo inicio, el recocido queda mejor en 185 de 1 500 corridas y peor en 24. La ganancia es pequeña porque las 150 configuraciones forman dos grupos de vecinos desconectados (99 y 51). Desde el grupo de 51, ningún método puede pasar del 12 %. Ampliar la caché con `colab_ampliar_cache.ipynb` daría más vecinos reales y más caminos para salir de los óptimos locales.
+
+## 7. Reproducción
 
 Los comandos exactos están en [`README.md`](README.md). Todos los resultados de este resumen se regeneran con:
 
@@ -119,4 +140,7 @@ Los comandos exactos están en [`README.md`](README.md). Todos los resultados de
 python entrega2/pruebas/prueba_bandidos.py
 python entrega2/experimento_comparacion.py
 python entrega2/medir_tiempos.py
+python entrega2/pruebas/prueba_metaheuristica.py
+python entrega2/metaheuristica/contraejemplo.py
+python entrega2/metaheuristica/experimento_recocido.py
 ```
