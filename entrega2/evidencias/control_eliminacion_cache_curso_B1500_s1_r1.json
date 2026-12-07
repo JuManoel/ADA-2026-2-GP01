@@ -1,0 +1,55 @@
+{
+ "resumen": {
+  "algoritmo": "eliminacion",
+  "oraculo": "cache_curso",
+  "fuente": [
+   "resultados/cache_oraculo.json.gz"
+  ],
+  "K": 150,
+  "B": 1500,
+  "m": 10.0,
+  "semilla_inicial": 1,
+  "repeticiones": 1,
+  "mejor_real": {
+   "brazo": 60,
+   "config": {
+    "rol": 1,
+    "estrategia": 2,
+    "formato": 3,
+    "estilo": 5,
+    "cierre": 1,
+    "temperatura": 0.0
+   },
+   "precision": 0.18
+  },
+  "precision_media": 0.1,
+  "precision_desviacion": 0.0,
+  "tasa_acierto": 0.0,
+  "consultas_max": 1500,
+  "consultas_media": 1500,
+  "segundos_total": 0.006
+ },
+ "repeticiones": [
+  {
+   "repeticion": 0,
+   "semilla": 1,
+   "brazo": 65,
+   "config": {
+    "rol": 1,
+    "estrategia": 2,
+    "formato": 6,
+    "estilo": 5,
+    "cierre": 1,
+    "temperatura": 0.0
+   },
+   "precision_busqueda": 0.1,
+   "media_empirica": 0.4,
+   "tiradas_elegido": 10,
+   "acierta_mejor": false,
+   "arrepentimiento": 0.07999999999999999,
+   "consultas": 1500,
+   "brazos_tirados": 150,
+   "segundos": 0.0008
+  }
+ ]
+}

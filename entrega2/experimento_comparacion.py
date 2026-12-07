@@ -1,4 +1,4 @@
-"""Reparto uniforme contra UCB1 con los mismos presupuestos B y 100 repeticiones.
+"""Reparto uniforme, UCB1 y eliminación sucesiva con los mismos presupuestos B y 100 repeticiones.
 
 Uso, desde la raíz del repositorio:
 
@@ -7,8 +7,14 @@ Uso, desde la raíz del repositorio:
 
 La rejilla de presupuestos es B = floor(m·K) con m en {0.1, 0.5, 1, 2, 5, 10}. Con
 la caché real (K = 150) da B = 15, 75, 150, 300, 750 y 1 500. La repetición r usa
-la semilla r (0 a 99) en los dos algoritmos, así que los dos sortean el mismo
+la semilla r (0 a 99) en todos los algoritmos, así que todos sortean el mismo
 orden de brazos.
+
+Algoritmos: reparto uniforme (línea base), UCB1, eliminación sucesiva con el radio
+de confianza de Hoeffding (escala 1, con garantía) y la variante práctica con el
+radio multiplicado por ESCALA_PRACTICA (elimina antes y pierde la garantía). Esa
+escala se escogió mirando el barrido de experimento_eliminacion.py sobre las mismas
+100 instancias de búsqueda, así que su resultado es optimista (sesgo de selección).
 
 Guarda en entrega2/evidencias/:
   comparacion_<oraculo>_repeticiones.csv   una fila por (algoritmo, B, repetición)
@@ -18,6 +24,7 @@ Guarda en entrega2/evidencias/:
 
 import argparse
 import csv
+import functools
 import statistics
 import sys
 import time
@@ -26,13 +33,18 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
+from bandidos.eliminacion_sucesiva import eliminacion_sucesiva  # noqa: E402
 from bandidos.oraculos import crear  # noqa: E402
 from bandidos.reparto_uniforme import reparto_uniforme  # noqa: E402
 from bandidos.ucb1 import ucb1  # noqa: E402
 
 EVIDENCIAS = AQUI / "evidencias"
 M_REJILLA = [0.1, 0.5, 1, 2, 5, 10]
-ALGORITMOS = [("uniforme", reparto_uniforme), ("ucb1", ucb1)]
+ESCALA_PRACTICA = 0.25
+ALGORITMOS = [("uniforme", reparto_uniforme), ("ucb1", ucb1),
+              ("eliminacion", eliminacion_sucesiva),
+              (f"eliminacion_c{ESCALA_PRACTICA:g}",
+               functools.partial(eliminacion_sucesiva, escala=ESCALA_PRACTICA))]
 
 
 def graficar(resumen, oraculo, mejor, ruta):
@@ -44,8 +56,11 @@ def graficar(resumen, oraculo, mejor, ruta):
         print("matplotlib no está instalado: se omite la gráfica (pip install matplotlib)")
         return
     fig, ax = plt.subplots(figsize=(7, 4.2), dpi=150)
-    estilos = {"uniforme": ("#1f6fb4", "o", "Reparto uniforme"), "ucb1": ("#d1495b", "s", "UCB1")}
-    desplazamiento = {"uniforme": 0.97, "ucb1": 1.03}   # para que no se tapen los puntos
+    estilos = {"uniforme": ("#1f6fb4", "o", "Reparto uniforme"), "ucb1": ("#d1495b", "s", "UCB1"),
+               "eliminacion": ("#2a9d5c", "^", "Eliminación sucesiva (radio de Hoeffding)"),
+               f"eliminacion_c{ESCALA_PRACTICA:g}": ("#e08a1e", "D", f"Eliminación sucesiva, radio × {ESCALA_PRACTICA:g} (práctica)")}
+    desplazamiento = {"uniforme": 0.94, "ucb1": 0.98, "eliminacion": 1.02,   # para que no se tapen los puntos
+                      f"eliminacion_c{ESCALA_PRACTICA:g}": 1.06}
     for alg, (color, marca, etiqueta) in estilos.items():
         filas = [f for f in resumen if f["algoritmo"] == alg]
         ax.errorbar([f["B"] * desplazamiento[alg] for f in filas], [100 * f["precision_media"] for f in filas],
@@ -58,7 +73,7 @@ def graficar(resumen, oraculo, mejor, ruta):
     ax.set_xscale("log")
     ax.set_xlabel("Presupuesto B (consultas configuración-instancia, escala log)")
     ax.set_ylabel("Precisión en búsqueda del ganador (%)")
-    ax.set_title(f"Reparto uniforme contra UCB1 · caché real de Qwen3-1.7B ({oraculo.datos}), K = {oraculo.K}\n"
+    ax.set_title(f"Reparto uniforme, UCB1 y eliminación sucesiva · caché real de Qwen3-1.7B ({oraculo.datos}), K = {oraculo.K}\n"
                  f"media ± desviación estándar sobre {resumen[0]['repeticiones']} repeticiones", fontsize=10)
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8)
@@ -92,6 +107,8 @@ def main(argv=None):
             for r in range(a.repeticiones):
                 res = f(oraculo, B, r)
                 assert res.consultas <= B
+                if nombre in ("uniforme", "ucb1"):
+                    assert res.consultas == B
                 bloque.append({
                     "algoritmo": nombre, "B": B, "m": round(B / oraculo.K, 4), "repeticion": r, "semilla": r,
                     "brazo": res.elegido, "precision_busqueda": prec[res.elegido],
@@ -107,6 +124,7 @@ def main(argv=None):
                 "precision_media": statistics.mean(p), "precision_desviacion": statistics.stdev(p),
                 "tasa_acierto": statistics.mean(x["acierta_mejor"] for x in bloque),
                 "media_empirica_ganador": statistics.mean(x["media_empirica"] for x in bloque),
+                "consultas_medias": statistics.mean(x["consultas"] for x in bloque),
                 "segundos_medios": statistics.mean(x["segundos"] for x in bloque),
             })
             s = resumen[-1]
