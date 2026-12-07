@@ -1,0 +1,59 @@
+{
+ "parametros": {
+  "T0": 0.02,
+  "alfa": 0.95,
+  "pasos": 200
+ },
+ "recocido": {
+  "algoritmo": "recocido",
+  "inicial": [
+   1,
+   4,
+   0,
+   5,
+   0
+  ],
+  "semilla": 44,
+  "mejor": [
+   1,
+   2,
+   3,
+   5,
+   1
+  ],
+  "p_mejor": 0.18,
+  "final": [
+   1,
+   2,
+   3,
+   5,
+   1
+  ],
+  "p_final": 0.18,
+  "evaluadas": 21,
+  "consultas": 2100,
+  "pasos": 200,
+  "segundos": 0.0027698220000047513
+ },
+ "local": {
+  "algoritmo": "local",
+  "inicial": [
+   1,
+   4,
+   0,
+   5,
+   0
+  ],
+  "mejor": [
+   1,
+   4,
+   0,
+   5,
+   0
+  ],
+  "p_mejor": 0.16,
+  "evaluadas": 36,
+  "consultas": 3600,
+  "segundos": 0.001976466999991544
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "parametros_recocido": {
+  "T0": 0.02,
+  "alfa": 0.95,
+  "pasos": 200,
+  "semillas": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ]
+ },
+ "configuraciones_reales": 150,
+ "mejor_real": 0.18,
+ "local": {
+  "corridas": 150,
+  "precision_media": 0.14706666666666668,
+  "precision_desviacion": 0.028202210077294437,
+  "llega_a_la_mejor": 0.22666666666666666,
+  "evaluadas_media": 30.84,
+  "consultas_media": 3084,
+  "segundos_media": 0.0016296666666666666
+ },
+ "recocido": {
+  "corridas": 1500,
+  "precision_media": 0.15216,
+  "precision_desviacion": 0.024456760935106635,
+  "llega_a_la_mejor": 0.288,
+  "evaluadas_media": 32.214,
+  "consultas_media": 3221.4,
+  "segundos_media": 0.002995953333333333
+ },
+ "recocido_vs_local": {
+  "igual": 1291,
+  "mejor": 185,
+  "peor": 24
+ }
+}
