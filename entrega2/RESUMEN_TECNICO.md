@@ -2,7 +2,7 @@
 
 Grupo G01 · ADAG1 · Segunda entrega
 
-Todas las cifras de este resumen salen de respuestas reales de `Qwen/Qwen3-1.7B`. Son las 150 configuraciones que tienen respuesta para las 100 instancias de búsqueda en la caché de la primera entrega, generada con GPU T4, temperatura 0.0 y semilla 1. En esta entrega el modelo no se volvió a ejecutar: los algoritmos leen esas respuestas.
+Todas las cifras de este resumen salen de respuestas reales de `Qwen/Qwen3-1.7B`, salvo el contraejemplo construido de la sección 6. Ese caso lo construimos nosotros con valores escritos a mano, como indicó el monitor. Las respuestas reales son las 150 configuraciones que tienen respuesta para las 100 instancias de búsqueda en la caché de la primera entrega, generada con GPU T4, temperatura 0.0 y semilla 1. En esta entrega el modelo no se volvió a ejecutar: los algoritmos leen esas respuestas.
 
 Con el mismo presupuesto, UCB1 y el reparto uniforme son idénticos cuando m ≤ 1 consulta por configuración. Con m = 10, UCB1 llega a 11.9 % ± 3.1 % y el reparto uniforme a 11.2 % ± 3.5 %. UCB1 queda por encima en m = 2, 5 y 10, pero solo con m = 5 la diferencia supera dos errores estándar. La mejor configuración acierta 18 %. En tiempo, el reparto uniforme es lineal en B = |C|·m y UCB1, con la implementación por grupos, es O(|C| + B·D).
 
@@ -119,7 +119,9 @@ Se usaron las 150 configuraciones reales, con 100 repeticiones por B y semillas 
 
 **Costo.** Cada paso lista los vecinos reales (O(m·K) = 35 comprobaciones) y evalúa como mucho una configuración nueva. Para P pasos, T = O(P·m·K) de operaciones más O(E·n) de consultas, donde E ≤ P + 1 es el número de configuraciones distintas evaluadas y n = 100. En la comparación, E fue en promedio 32.2: 3 221 consultas por corrida.
 
-**Contraejemplo (A1, B1).** Se toma A = formato y B = estilo, con rol 1, estrategia 2 y cierre 1 fijos. Las precisiones reales son (A1, B1) = (0, 3) con 15 %, (A2, B1) = (3, 3) con 15 %, (A1, B2) = (0, 5) con 11 % y (A2, B2) = (3, 5) con 18 %. La búsqueda local de la E1, ejecutada sin modificar, parte de (A1, B1). Cambiar solo una ranura empata o empeora, y como en un empate se conserva la opción vigente, se queda en (A1, B1) con 15 %. El recocido acepta el empate (Δ = 0) y luego la mejora: llega a 18 % en el paso 2.
+**Contraejemplo construido (A1, B1).** Este caso lo construimos nosotros, según la indicación del monitor, y no es un resultado del modelo. Tiene 2 ranuras y 2 opciones, y los valores son aciertos sobre 2 instancias: (A1, B1) = 1, (A2, B1) = 0, (A1, B2) = 0 y (A2, B2) = 2. La búsqueda local de la E1, ejecutada sin modificar sobre esta tabla, parte de (A1, B1). Los dos vecinos dan 0, así que se queda en 1, aunque el óptimo es 2. Con semilla 1, T0 = 0.5 y α = 0.95, el recocido rechaza el primer vecino malo (probabilidad 0.37) y acepta el segundo (probabilidad 0.35): pasa por (A1, B2) = 0 y en el paso 3 llega a (A2, B2) = 2. Con semillas de 0 a 99 llega a 2 en 82 de 100. T0 se escala al objetivo: un paso malo cuesta 0.5 de precisión, y con la T0 = 0.02 del caso real no saldría en ninguna semilla.
+
+**Caso real complementario (datos del modelo).** El mismo patrón aparece en las respuestas reales. Se toma A = formato y B = estilo, con rol 1, estrategia 2 y cierre 1 fijos. Las precisiones reales son (A1, B1) = (0, 3) con 15 %, (A2, B1) = (3, 3) con 15 %, (A1, B2) = (0, 5) con 11 % y (A2, B2) = (3, 5) con 18 %. La búsqueda local de la E1, ejecutada sin modificar, parte de (A1, B1). Cambiar solo una ranura empata o empeora, y como en un empate se conserva la opción vigente, se queda en (A1, B1) con 15 %. El recocido acepta el empate (Δ = 0) y luego la mejora: llega a 18 % en el paso 2.
 
 En esa configuración solo 4 de los 35 vecinos tienen respuesta real. El caso (1, 4, 0, 5, 0), en cambio, tiene los 35 vecinos reales y ninguno es mejor: es un óptimo local verificado con la vecindad completa, con 16 % frente a 18 %. El recocido sale de él en 4 de 100 semillas.
 
@@ -141,6 +143,7 @@ python entrega2/pruebas/prueba_bandidos.py
 python entrega2/experimento_comparacion.py
 python entrega2/medir_tiempos.py
 python entrega2/pruebas/prueba_metaheuristica.py
+python entrega2/metaheuristica/contraejemplo_construido.py
 python entrega2/metaheuristica/contraejemplo.py
 python entrega2/metaheuristica/experimento_recocido.py
 ```

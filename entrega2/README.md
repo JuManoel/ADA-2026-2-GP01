@@ -8,7 +8,7 @@ Para ejecutar los scripts no hace falta GPU: basta Python 3.10 o superior, con s
 
 ## Origen de los datos
 
-Todas las cifras, tablas, gráficas, controles y pruebas de esta carpeta salen de respuestas reales de `Qwen/Qwen3-1.7B`. Esas respuestas se generaron con GPU T4 en Colab durante la primera entrega, con temperatura 0.0 y semilla 1, y están en `resultados/cache_oraculo.json.gz`.
+Todas las cifras, tablas, gráficas, controles y pruebas de esta carpeta salen de respuestas reales de `Qwen/Qwen3-1.7B`. La única excepción es el contraejemplo construido (A1, B1) de la metaheurística: lo construimos nosotros con valores escritos a mano, como indicó el monitor, y está marcado como tal. Esas respuestas se generaron con GPU T4 en Colab durante la primera entrega, con temperatura 0.0 y semilla 1, y están en `resultados/cache_oraculo.json.gz`.
 
 - Hay exactamente **150 configuraciones** con respuesta para las 100 instancias de búsqueda del curso: 149 de la búsqueda de la E1 y la configuración entregada, que además tiene las 87 de validación. Esas 87 no se usan.
 - El oráculo de caché (`bandidos/oraculos.py`) no genera nada: para cada consulta lee el 0 o 1 que el modelo obtuvo en ese par (configuración, instancia).
@@ -100,7 +100,22 @@ El análisis completo, con la deducción de T(n) y la explicación de la varianz
 
 **Recocido.** En cada paso se elige al azar un vecino real. Si es mejor o igual, se acepta; si es peor, se acepta con probabilidad e^(Δ/T). La temperatura se enfría de forma geométrica, T_k = 0.02 · 0.95^k, durante 200 pasos. Una evaluación es la precisión sobre las 100 instancias de búsqueda, es decir, 100 consultas. Cada configuración se cuenta una sola vez.
 
-**Contraejemplo (A1, B1).** Se toma A = formato y B = estilo, con las demás ranuras fijas en rol 1, estrategia 2 y cierre 1. Las cuatro configuraciones son reales:
+**Contraejemplo construido (A1, B1).** Este caso lo construimos nosotros, como indicó el monitor, y **no es un resultado del modelo**. Tiene 2 ranuras (A = `rol`, B = `estrategia`) y 2 opciones por ranura. Los valores son aciertos sobre 2 instancias y están escritos a mano en `metaheuristica/tabla_construida.py`:
+
+| | B1 | B2 |
+|---|---:|---:|
+| **A1** | 1 | 0 |
+| **A2** | 0 | 2 |
+
+- **Búsqueda local de la E1** (sin modificar): parte de (A1, B1) con 1. Prueba (A2, B1) = 0 y (A1, B2) = 0, no mejora y **se queda en 1**.
+- **Recocido** (semilla 1, T0 = 0.5, α = 0.95):
+  - paso 1: rechaza (A2, B1) = 0, que tenía probabilidad 0.37 de aceptarse;
+  - paso 2: **acepta el paso malo** a (A1, B2) = 0, con probabilidad 0.35;
+  - paso 3: pasa a (A2, B2) = **2**.
+
+Con semillas de 0 a 99, el recocido llega a 2 en 82 de 100. La temperatura inicial depende de la escala del objetivo. Aquí un paso malo cuesta 0.5 de precisión, así que T0 = 0.5 lo acepta al inicio con probabilidad e⁻¹. Con la T0 = 0.02 del caso real, el recocido no sale en ninguna de las 100 semillas.
+
+**Caso real complementario (datos del modelo).** El mismo patrón aparece en las respuestas reales. Se toma A = formato y B = estilo, con las demás ranuras fijas en rol 1, estrategia 2 y cierre 1. Las cuatro configuraciones son reales:
 
 | | estilo 3 (B1) | estilo 5 (B2) |
 |---|---:|---:|
@@ -123,8 +138,9 @@ Frente a la búsqueda local desde el mismo inicio, el recocido queda mejor en 18
 ![Recocido contra búsqueda local](evidencias/metaheuristica/experimento_recocido.png)
 
 ```bash
-python entrega2/pruebas/prueba_metaheuristica.py                                   # 11 comprobaciones
-python entrega2/metaheuristica/contraejemplo.py                                    # contraejemplo (A1, B1) y (1, 4, 0, 5, 0)
+python entrega2/pruebas/prueba_metaheuristica.py                                   # 14 comprobaciones
+python entrega2/metaheuristica/contraejemplo_construido.py --semilla 1             # contraejemplo construido (A1, B1)
+python entrega2/metaheuristica/contraejemplo.py                                    # caso real: patrón (A1, B1) y (1, 4, 0, 5, 0)
 python entrega2/metaheuristica/control_recocido.py --inicial 1,4,0,5,0 --semilla 44 # una corrida con traza
 python entrega2/metaheuristica/experimento_recocido.py                             # comparación completa (unos 5 s)
 ```
@@ -159,7 +175,7 @@ Los datos propios tienen 40 instancias de búsqueda y 25 de validación, no 100 
 | `medir_tiempos.py` | Tiempo del algoritmo contra el modelo de costo, 6 tamaños por serie. |
 | `colab_ampliar_cache.ipynb` | Cuaderno de Colab (GPU T4) para generar más configuraciones reales. |
 | `pruebas/prueba_bandidos.py` | Pruebas de corrección de los bandidos. |
-| `metaheuristica/` | Recocido simulado, búsqueda local restringida, carga de la búsqueda de la E1 y contraejemplo. |
+| `metaheuristica/` | Recocido simulado, búsqueda local restringida, carga de la búsqueda de la E1, contraejemplo construido (`tabla_construida.py`, `contraejemplo_construido.py`) y caso real (`contraejemplo.py`). |
 | `pruebas/prueba_metaheuristica.py` | Pruebas del recocido y del contraejemplo. |
 | `evidencias/` | Control, trazas, comparación y tiempos de los bandidos. |
 | `evidencias/metaheuristica/` | Contraejemplo, trazas, comparación y reproducción de la E1. |
